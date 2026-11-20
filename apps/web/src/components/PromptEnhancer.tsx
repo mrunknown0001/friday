@@ -1,7 +1,8 @@
-import type { QuestionItem } from '@friday/shared';
-import { Loader2, Undo2, WandSparkles, X } from 'lucide-react';
+import type { AgentMode, PromptRecommendation, QuestionItem } from '@friday/shared';
+import { ArrowRightLeft, Lightbulb, Loader2, Undo2, WandSparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { api } from '../lib/api';
+import { modeInfo } from './ModePicker';
 import { answerText, QuestionForm } from './QuestionForm';
 import { Button } from './ui/button';
 
@@ -17,6 +18,8 @@ const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘E' : 'Ctrl+E';
  * "Improve prompt" in the composer: Friday rewrites the draft into a clear, specific request,
  * first asking up to three questions when the answer would change it. The result replaces the
  * draft for the user to edit or send; Undo (or Ctrl+Z right after) brings the original back.
+ * With it comes a recommended way to go ahead (e.g. plan first), with a one-click mode switch when
+ * another mode suits the request better. Switching never sends: the user still presses Send.
  */
 export function usePromptEnhancer({
   draft,
@@ -24,16 +27,25 @@ export function usePromptEnhancer({
   projectId,
   sessionId,
   disabled,
+  mode,
+  onModeChange,
 }: {
   draft: string;
   setDraft: (text: string) => void;
   projectId: string | null;
   sessionId: string | null;
   disabled: boolean;
+  /** The mode the message will be sent in. */
+  mode: AgentMode;
+  onModeChange: (mode: AgentMode) => void;
 }): { button: ReactNode; panel: ReactNode; onKeyDown: (e: KeyboardEvent) => boolean } {
   const [state, setState] = useState<State>({ kind: 'idle' });
   // The draft before the last improvement, while the improved text is still untouched.
-  const [undo, setUndo] = useState<{ original: string; improved: string } | null>(null);
+  const [undo, setUndo] = useState<{
+    original: string;
+    improved: string;
+    recommendation: PromptRecommendation | null;
+  } | null>(null);
   const request = useRef(0);
 
   // Another conversation starts fresh, and a reply still on its way is dropped.
@@ -61,6 +73,7 @@ export function usePromptEnhancer({
         sessionId,
         ...(answers ? { answers } : {}),
         ...(noQuestions ? { noQuestions } : {}),
+        mode,
       })
       .then((result) => {
         if (id !== request.current) return;
@@ -69,7 +82,11 @@ export function usePromptEnhancer({
           return;
         }
         setState({ kind: 'idle' });
-        setUndo({ original, improved: result.prompt });
+        setUndo({
+          original,
+          improved: result.prompt,
+          recommendation: result.recommendation ?? null,
+        });
         setDraft(result.prompt);
       })
       .catch((e: unknown) => {
@@ -131,6 +148,10 @@ export function usePromptEnhancer({
   );
 
   const showUndo = undo && draft === undo.improved && state.kind === 'idle';
+  const recommendation = showUndo ? undo.recommendation : null;
+  // Once the user switched (here or in the mode picker), the button has nothing left to do.
+  const suggestedMode =
+    recommendation?.mode && recommendation.mode !== mode ? recommendation.mode : null;
   const questions =
     state.kind === 'questions' || (state.kind === 'working' && state.questions)
       ? (state as { questions: QuestionItem[] }).questions
@@ -202,6 +223,30 @@ export function usePromptEnhancer({
             <Undo2 className="h-3 w-3" /> Undo
           </button>
         </p>
+      )}
+      {recommendation && (
+        <section
+          aria-label="Recommended action"
+          className="mb-2 flex items-start gap-2 rounded-md border border-sky-900/60 bg-sky-950/30 px-3 py-1.5 text-xs text-sky-100"
+        >
+          <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" aria-hidden />
+          <p className="flex-1">
+            <span className="font-medium">Recommended: {recommendation.label}</span>
+            <span className="text-sky-200/80"> — {recommendation.reason}</span>
+          </p>
+          {suggestedMode && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onModeChange(suggestedMode)}
+              title={`${modeInfo(suggestedMode).label} mode: ${modeInfo(suggestedMode).description}. Your prompt is not sent until you press Send.`}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-800 px-2 py-0.5 text-sky-200 hover:bg-sky-900/60 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <ArrowRightLeft className="h-3 w-3" aria-hidden />
+              Switch to {modeInfo(suggestedMode).label} mode
+            </button>
+          )}
+        </section>
       )}
     </>
   );

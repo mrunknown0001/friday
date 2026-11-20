@@ -533,6 +533,8 @@ export function ChatView(props: Props) {
     projectId: project?.id ?? null,
     sessionId: sessionId ?? null,
     disabled: !canSend,
+    mode: props.mode,
+    onModeChange: props.onModeChange,
   });
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {

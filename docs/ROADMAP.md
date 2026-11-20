@@ -518,6 +518,10 @@ approved), credentials never reach the model, and results from other systems are
   up to three questions first when the answer would change the request, and the result replaces the draft with
   Undo. `ask_user` lets Friday pause a task on a question card with options until the user answers or lets it
   decide.
+- ✅ **Recommended action with Improve prompt** (requested 2026-11-20). Done: the same enhance reply now carries a
+  recommendation (label, reason, optional mode) judged from the draft, the conversation, its mode, the open plan step
+  and the last run. It is shown under the message box with a one-click mode switch that never sends. A broken
+  recommendation is dropped without failing the prompt, and a mode that changes nothing is removed.
 - ✅ **More model providers** (requested 2026-11-03). Done: Anthropic (the Messages API called directly, with prompt
   caching), OpenAI and OpenRouter, usable next to NoTokenLimit. Every provider with a key in `.env` is used, and the
   model list groups models by provider (`anthropic:…`, `openai:…`, `openrouter:…`; NoTokenLimit ids unchanged).

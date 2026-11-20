@@ -112,7 +112,11 @@ describe('prompt enhancement', () => {
           },
         ],
       })
-      .mockResolvedValueOnce({ kind: 'prompt', prompt: 'Find why the cart page is slow.' });
+      .mockResolvedValueOnce({
+        kind: 'prompt',
+        prompt: 'Find why the cart page is slow.',
+        recommendation: null,
+      });
     render(<ChatView {...props(detail())} />);
     const improve = screen.getByRole('button', { name: 'Improve prompt' });
     expect((improve as HTMLButtonElement).disabled).toBe(true);
@@ -122,6 +126,7 @@ describe('prompt enhancement', () => {
       draft: 'make it faster',
       projectId: null,
       sessionId: 's1',
+      mode: 'auto',
     });
 
     const panel = screen.getByRole('region', { name: 'Questions about your prompt' });
@@ -139,6 +144,7 @@ describe('prompt enhancement', () => {
       projectId: null,
       sessionId: 's1',
       answers: [{ question: 'Which page is slow?', answer: 'Cart; on mobile' }],
+      mode: 'auto',
     });
     expect(composer().value).toBe('Find why the cart page is slow.');
     expect(screen.queryByRole('region', { name: 'Questions about your prompt' })).toBeNull();
@@ -154,7 +160,11 @@ describe('prompt enhancement', () => {
       .spyOn(api, 'enhancePrompt')
       .mockResolvedValueOnce(asks)
       .mockResolvedValueOnce(asks)
-      .mockResolvedValueOnce({ kind: 'prompt', prompt: 'Add a Redis cache.' });
+      .mockResolvedValueOnce({
+        kind: 'prompt',
+        prompt: 'Add a Redis cache.',
+        recommendation: null,
+      });
     render(<ChatView {...props(detail())} />);
     fireEvent.change(composer(), { target: { value: 'add cache' } });
     await act(async () => fireEvent.keyDown(composer(), { key: 'e', ctrlKey: true }));
@@ -171,10 +181,71 @@ describe('prompt enhancement', () => {
       projectId: null,
       sessionId: 's1',
       noQuestions: true,
+      mode: 'auto',
     });
     expect(composer().value).toBe('Add a Redis cache.');
     fireEvent.keyDown(composer(), { key: 'z', ctrlKey: true });
     expect(composer().value).toBe('add cache');
+  });
+
+  it('recommends an action, switches mode on request without sending, and hides it on undo', async () => {
+    const enhance = vi.spyOn(api, 'enhancePrompt').mockResolvedValue({
+      kind: 'prompt',
+      prompt: 'Rework the checkout flow across the cart, payment and email modules.',
+      recommendation: {
+        label: 'Plan first',
+        reason: 'This touches several modules; review a plan before changes.',
+        mode: 'plan',
+      },
+    });
+    const onModeChange = vi.fn();
+    const onSend = vi.fn(async () => true);
+    const { rerender } = render(
+      <ChatView {...props(detail())} mode="code" onModeChange={onModeChange} onSend={onSend} />,
+    );
+    fireEvent.change(composer(), { target: { value: 'rework checkout' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Improve prompt' })));
+    expect(enhance).toHaveBeenLastCalledWith({
+      draft: 'rework checkout',
+      projectId: null,
+      sessionId: 's1',
+      mode: 'code',
+    });
+
+    const hint = screen.getByRole('region', { name: 'Recommended action' });
+    expect(hint.textContent).toContain('Recommended: Plan first');
+    expect(hint.textContent).toContain('review a plan before changes');
+    fireEvent.click(within(hint).getByRole('button', { name: 'Switch to Plan mode' }));
+    expect(onModeChange).toHaveBeenCalledWith('plan');
+    expect(onSend).not.toHaveBeenCalled();
+    expect(composer().value).toBe(
+      'Rework the checkout flow across the cart, payment and email modules.',
+    );
+
+    // Once in Plan mode the advice stays, without a switch button.
+    rerender(
+      <ChatView {...props(detail())} mode="plan" onModeChange={onModeChange} onSend={onSend} />,
+    );
+    const after = screen.getByRole('region', { name: 'Recommended action' });
+    expect(within(after).queryByRole('button')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.queryByRole('region', { name: 'Recommended action' })).toBeNull();
+  });
+
+  it('drops the recommendation once the improved prompt is edited', async () => {
+    vi.spyOn(api, 'enhancePrompt').mockResolvedValue({
+      kind: 'prompt',
+      prompt: 'Run the tests and fix what fails.',
+      recommendation: { label: 'Reproduce first', reason: 'The last run failed.', mode: null },
+    });
+    render(<ChatView {...props(detail())} />);
+    fireEvent.change(composer(), { target: { value: 'fix tests' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Improve prompt' })));
+    const hint = screen.getByRole('region', { name: 'Recommended action' });
+    expect(within(hint).queryByRole('button')).toBeNull();
+    fireEvent.change(composer(), { target: { value: 'Run the tests and fix what fails!' } });
+    expect(screen.queryByRole('region', { name: 'Recommended action' })).toBeNull();
   });
 
   it('shows why it could not improve the prompt', async () => {

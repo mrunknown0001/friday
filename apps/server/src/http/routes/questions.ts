@@ -2,6 +2,7 @@ import type { EnhancePromptResult, QuestionDto } from '@friday/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { enhancePrompt, MAX_DRAFT_CHARS } from '../../chat/enhance.js';
+import { AGENT_MODES } from '../../chat/modes.js';
 import { NO_PROVIDER, ProviderError } from '../../providers/errors.js';
 import { MAX_ANSWER_CHARS } from '../../questions/service.js';
 import type { Services } from '../../services.js';
@@ -52,6 +53,7 @@ export function registerQuestionRoutes(app: FastifyInstance, s: Services) {
           .max(3)
           .optional(),
         noQuestions: z.boolean().optional(),
+        mode: z.enum(AGENT_MODES).optional(),
       }),
       req.body,
     );
@@ -86,6 +88,8 @@ export function registerQuestionRoutes(app: FastifyInstance, s: Services) {
           .slice(-6)
           .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }))
       : [];
+    // What the recommendation is judged from: the mode it will be sent in, the plan, the last run.
+    const last = session ? s.runs.latestForSession(session.id) : null;
 
     const gone = new AbortController();
     reply.raw.on('close', () => {
@@ -101,6 +105,15 @@ export function registerQuestionRoutes(app: FastifyInstance, s: Services) {
       history,
       answers: body.answers ?? [],
       noQuestions: body.noQuestions ?? false,
+      mode: session?.mode ?? body.mode ?? 'auto',
+      plan: session?.plan ?? null,
+      lastRun: last
+        ? {
+            status: last.status,
+            verification: last.report?.status ?? null,
+            errorMessage: last.errorMessage,
+          }
+        : null,
       signal: gone.signal,
     });
   });

@@ -1680,10 +1680,26 @@ export interface EnhancePromptRequest {
   answers?: Array<{ question: string; answer: string }>;
   /** Write the prompt without asking (the user skipped the questions). */
   noQuestions?: boolean;
+  /**
+   * The mode the message will be sent in. A conversation's own mode wins; this covers a new
+   * conversation, whose mode is only picked in the composer so far.
+   */
+  mode?: AgentMode;
+}
+
+/** The best way to proceed with an improved prompt, judged from the draft and its context. */
+export interface PromptRecommendation {
+  /** Short action, e.g. "Plan first" (at most 40 characters). */
+  label: string;
+  /** One sentence on why, based on the draft, the conversation, the plan or the last run. */
+  reason: string;
+  /** A mode that suits the request better than the current one; null to keep the mode. */
+  mode: Exclude<AgentMode, 'auto'> | null;
 }
 
 export type EnhancePromptResult =
-  { kind: 'questions'; questions: QuestionItem[] } | { kind: 'prompt'; prompt: string };
+  | { kind: 'questions'; questions: QuestionItem[] }
+  | { kind: 'prompt'; prompt: string; recommendation: PromptRecommendation | null };
 
 /** Server-Sent Event payloads for a run. `seq` is also sent as the SSE `id`. */
 export type RunEvent =

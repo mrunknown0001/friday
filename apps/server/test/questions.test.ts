@@ -334,10 +334,144 @@ describe('prompt enhancement', () => {
     expect(second.json<EnhancePromptResult>()).toEqual({
       kind: 'prompt',
       prompt: 'Find why the cart page is slow and fix it; keep tests passing.',
+      recommendation: null,
     });
     expect(String(provider.completeRequests[1]!.messages[1]!.content)).toMatch(
       /1\. Which page is slow\?\n {3}Answer: Cart[\s\S]*Write the prompt now/,
     );
+  });
+
+  it('recommends a next action from the mode, the open plan step and the last run', async () => {
+    const { s, provider } = enhanceSetup([
+      JSON.stringify({
+        prompt: 'Fix the failing cart test, then continue with the checkout step.',
+        recommendation: {
+          label: 'Reproduce the failure first, then fix it at the root cause',
+          reason: 'The last run failed its tests; token ghp_abcdefghijklmnopqrstuvwxyz0123456789',
+          mode: 'debug',
+        },
+      }),
+    ]);
+    const session = s.sessions.create();
+    s.sessions.setMode(session.id, 'ask');
+    s.sessions.setPlan(session.id, [
+      { title: 'Add the cart', status: 'completed' },
+      { title: 'Add checkout', status: 'pending' },
+    ]);
+    const user = s.messages.insert({
+      sessionId: session.id,
+      role: 'user',
+      content: 'add the cart',
+      status: 'complete',
+    });
+    const run = s.runs.create({
+      id: '11111111-1111-4111-8111-111111111111',
+      sessionId: session.id,
+      userMessageId: user.id,
+      model: 'm',
+    });
+    s.runs.finish(run.id, 'failed', {
+      kind: 'repeated_failures',
+      message: 'npm test kept failing',
+      retryable: true,
+    });
+    const app = await buildApp(s);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/enhance',
+      headers: H,
+      // The conversation's own mode wins over the one the composer sends.
+      payload: { draft: 'fix it', projectId: null, sessionId: session.id, mode: 'code' },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json<EnhancePromptResult>();
+    expect(body).toMatchObject({
+      kind: 'prompt',
+      prompt: 'Fix the failing cart test, then continue with the checkout step.',
+      recommendation: { mode: 'debug' },
+    });
+    const rec = body.kind === 'prompt' ? body.recommendation! : null;
+    expect(rec!.label.length).toBeLessThanOrEqual(40);
+    expect(rec!.label.endsWith('…')).toBe(true);
+    expect(rec!.reason).not.toContain('ghp_');
+    expect(rec!.reason).toContain('[REDACTED');
+
+    const sent = String(provider.completeRequests[0]!.messages[1]!.content);
+    expect(sent).toContain('Current mode: ask');
+    expect(sent).toContain('Open plan step: Add checkout (1 of 2 steps completed)');
+    expect(sent).toContain('Last run: failed (npm test kept failing)');
+    expect(String(provider.completeRequests[0]!.messages[0]!.content)).toContain(
+      '"recommendation"',
+    );
+  });
+
+  it('keeps the prompt when the recommendation is unusable, and drops a mode that changes nothing', async () => {
+    const { s, provider } = enhanceSetup([
+      JSON.stringify({ prompt: 'Add caching.', recommendation: { label: 'x' } }),
+      JSON.stringify({ prompt: 'Add caching.', recommendation: 'plan first' }),
+      JSON.stringify({
+        prompt: 'Add caching.',
+        recommendation: { label: 'Plan first', reason: 'It touches many modules.', mode: 'plan' },
+      }),
+      JSON.stringify({
+        prompt: 'Add caching.',
+        recommendation: { label: 'Build it', reason: 'The plan is accepted.', mode: 'code' },
+      }),
+      JSON.stringify({
+        prompt: 'Add caching.',
+        recommendation: { label: 'Plan first', reason: 'It is broad.', mode: 'turbo' },
+      }),
+    ]);
+    const app = await buildApp(s);
+    const enhance = async (mode?: string) =>
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/enhance',
+          headers: H,
+          payload: {
+            draft: 'add caching',
+            projectId: null,
+            sessionId: null,
+            ...(mode && { mode }),
+          },
+        })
+      ).json<EnhancePromptResult>();
+
+    expect(await enhance()).toEqual({
+      kind: 'prompt',
+      prompt: 'Add caching.',
+      recommendation: null,
+    });
+    expect(await enhance()).toEqual({
+      kind: 'prompt',
+      prompt: 'Add caching.',
+      recommendation: null,
+    });
+    // Already in Plan mode: the advice stays, the switch goes.
+    expect(await enhance('plan')).toMatchObject({
+      recommendation: { label: 'Plan first', mode: null },
+    });
+    // Auto mode already writes code.
+    expect(await enhance()).toMatchObject({ recommendation: { label: 'Build it', mode: null } });
+    // An unknown mode only drops the mode.
+    expect(await enhance()).toMatchObject({ recommendation: { label: 'Plan first', mode: null } });
+    // A new conversation is judged in the mode picked in the composer.
+    expect(String(provider.completeRequests[2]!.messages[1]!.content)).toContain(
+      'Current mode: plan',
+    );
+    expect(String(provider.completeRequests[0]!.messages[1]!.content)).toContain(
+      'Current mode: auto',
+    );
+
+    const bad = await app.inject({
+      method: 'POST',
+      url: '/api/enhance',
+      headers: H,
+      payload: { draft: 'x', projectId: null, sessionId: null, mode: 'turbo' },
+    });
+    expect(bad.statusCode).toBe(400);
   });
 
   it('refuses unusable replies and requests it cannot serve', async () => {

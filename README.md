@@ -409,10 +409,18 @@ Pick an option, type your own answer, or **Skip questions**. The improved prompt
 edit or send it. **Undo** (or Ctrl+Z right after) brings your original back. Nothing is sent to the conversation
 until you press Send.
 
-The rewrite sees your draft, the last six messages of the conversation, and the project's name, detected stack and
-top-level file list. It doesn't see file contents. Secrets in all of these are redacted before the model call. The
-call uses the selected model, counts toward usage like chat, and is listed as `enhance` under Settings › Recent
-provider calls.
+With the improved prompt comes a **recommended action** with a one-line reason, under the message box. Examples:
+reproduce the failure first, plan first because the change is broad, continue the open plan step. When another mode
+suits the request better (say Plan for a broad change, or Code when you are in Ask mode but want a change), the hint
+has a **Switch to … mode** button. It only switches the mode; your prompt still waits for Send. The hint disappears
+when you edit the improved prompt, undo it, or send it. A start-with step (like "reproduce it first") may also appear
+in the prompt itself; a mode switch never does.
+
+The rewrite sees your draft, the last six messages of the conversation, the conversation's mode, its open plan step,
+how its last run ended, and the project's name, detected stack and top-level file list. It doesn't see file contents.
+Secrets in all of these are redacted before the model call. The call uses the selected model, counts toward usage
+like chat, and is listed as `enhance` under Settings › Recent provider calls. The recommendation comes in the same
+reply as the prompt, so it costs no extra call.
 
 During a task, Friday can also stop and ask you (`ask_user`). It does this when a request is ambiguous in a way that
 changes the result and the project can't answer it. A question card with options appears at the end of the
