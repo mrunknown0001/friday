@@ -22,6 +22,7 @@ import { api } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatBytes } from '../lib/format';
 import { DocumentActions } from './DocumentActions';
+import { Markdown } from './Markdown';
 import { ProcessList } from './Processes';
 import { ProjectSearch } from './ProjectSearch';
 import { Dialog } from './ui/dialog';
@@ -216,20 +217,55 @@ function ImageFileViewer({
   );
 }
 
+/** Markdown files get a rendered preview; other text files open as highlighted source. */
+export const MARKDOWN_FILE = /\.(md|markdown)$/i;
+
+function decodeLink(href: string): string {
+  try {
+    return decodeURIComponent(href);
+  } catch {
+    return href;
+  }
+}
+
+/** Resolve a relative Markdown link against the file it appears in. */
+function relativePath(from: string, href: string): string | null {
+  const target = href.split('#')[0]!.split('?')[0]!;
+  if (!target || target.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(target)) return null;
+  const parts = from.split('/').slice(0, -1);
+  for (const part of target.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (!parts.length) return null;
+      parts.pop();
+    } else {
+      parts.push(part);
+    }
+  }
+  return parts.length ? parts.join('/') : null;
+}
+
 export function FileViewer({
   projectId,
   path,
   line = null,
   onClose,
+  onOpenFile,
 }: {
   projectId: string;
   path: string;
   /** Scroll to and mark this line (1-based). */
   line?: number | null;
   onClose: () => void;
+  /** Open a relative Markdown link; without it, relative links open in a new tab. */
+  onOpenFile?: (path: string, line?: number | null) => void;
 }) {
   const [file, setFile] = useState<FileViewDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const markdown = MARKDOWN_FILE.test(path);
+  const [mode, setMode] = useState<'preview' | 'source'>(
+    markdown && line == null ? 'preview' : 'source',
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -264,6 +300,7 @@ export function FileViewer({
 
   // Scroll the requested line into view and mark it (measured from the rendered text).
   const preRef = useRef<HTMLPreElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
   const [mark, setMark] = useState<{ top: number; height: number } | null>(null);
   useEffect(() => {
     const pre = preRef.current;
@@ -273,10 +310,28 @@ export function FileViewer({
     const top = (parseFloat(style.paddingTop) || 0) + (line - 1) * height;
     pre.scrollTop = Math.max(0, top - 3 * height);
     setMark({ top, height });
-  }, [line, file, html]);
+  }, [line, file, html, mode]);
+
+  const canPreview = markdown && !!file?.content && !file.binary && !file.tooLarge;
+
+  const handleLink = (href: string): boolean => {
+    if (href.startsWith('#')) {
+      const id = decodeLink(href.slice(1));
+      const target = [...(previewRef.current?.querySelectorAll('[id]') ?? [])].find(
+        (el) => el.id === id,
+      );
+      target?.scrollIntoView({ block: 'start' });
+      return true;
+    }
+    if (!onOpenFile || /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')) return false;
+    const target = relativePath(path, href);
+    if (!target) return false;
+    onOpenFile(target, null);
+    return true;
+  };
 
   return (
-    <Dialog open onClose={onClose} title={line ? `${path}:${line}` : path}>
+    <Dialog open onClose={onClose} title={mode === 'source' && line ? `${path}:${line}` : path}>
       {error && <p className="text-sm text-red-400">{error}</p>}
       {!file && !error && <p className="text-sm text-zinc-500">Loading…</p>}
       {file && (file.binary || file.tooLarge) && (
@@ -284,25 +339,62 @@ export function FileViewer({
           {file.binary ? 'Binary file' : 'File too large to preview'} ({formatBytes(file.size)}).
         </p>
       )}
-      {file?.content != null && (
-        <pre
-          ref={preRef}
-          className="relative max-h-[70vh] overflow-auto rounded-md border border-zinc-800 bg-zinc-950 p-3 font-mono text-[0.78rem] leading-snug"
+      {canPreview && (
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div
+            className="flex rounded-md border border-zinc-800 p-0.5 text-xs"
+            role="group"
+            aria-label="File view mode"
+          >
+            {(['preview', 'source'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => setMode(m)}
+                className={cn(
+                  'rounded px-2.5 py-1',
+                  mode === m ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200',
+                )}
+              >
+                {m === 'preview' ? 'Preview' : 'Source'}
+              </button>
+            ))}
+          </div>
+          {line != null && mode === 'source' && (
+            <span className="font-mono text-[11px] text-zinc-500">Line {line}</span>
+          )}
+        </div>
+      )}
+      {canPreview && mode === 'preview' ? (
+        <div
+          ref={previewRef}
+          data-testid="markdown-preview"
+          className="max-h-[70vh] overflow-auto break-words rounded-md border border-zinc-800 bg-zinc-950 px-4 py-3"
         >
-          {mark && (
-            <span
-              aria-hidden
-              data-testid="line-mark"
-              className="pointer-events-none absolute inset-x-0 bg-sky-500/20"
-              style={{ top: mark.top, height: mark.height }}
-            />
-          )}
-          {html ? (
-            <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />
-          ) : (
-            <code>{file.content}</code>
-          )}
-        </pre>
+          <Markdown content={file!.content!} onLinkClick={handleLink} scrollCode />
+        </div>
+      ) : (
+        file?.content != null && (
+          <pre
+            ref={preRef}
+            className="relative max-h-[70vh] overflow-auto rounded-md border border-zinc-800 bg-zinc-950 p-3 font-mono text-[0.78rem] leading-snug"
+          >
+            {mark && (
+              <span
+                aria-hidden
+                data-testid="line-mark"
+                className="pointer-events-none absolute inset-x-0 bg-sky-500/20"
+                style={{ top: mark.top, height: mark.height }}
+              />
+            )}
+            {html ? (
+              <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />
+            ) : (
+              <code>{file.content}</code>
+            )}
+          </pre>
+        )
       )}
       <p className="mt-2 text-[11px] text-zinc-500">
         Read-only view. Credential files such as .env cannot be opened.
@@ -600,10 +692,12 @@ export function SidePanel({
           />
         ) : (
           <FileViewer
+            key={`${viewing.path}:${viewing.line ?? ''}`}
             projectId={project.id}
             path={viewing.path}
             line={viewing.line}
             onClose={() => setViewing(null)}
+            onOpenFile={(path, line) => open(path, line)}
           />
         ))}
     </aside>
