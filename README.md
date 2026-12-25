@@ -132,6 +132,10 @@ npm start
    sandbox, external folders, task worktrees, review, saved actions and refactoring. The server needs Linux with
    standard GNU tools (coreutils, find, grep; ripgrep is used when installed). System folders, the login's home
    folder and `/tmp` are refused as project folders.
+6. The sidebar search box matches conversation titles and messages in the selected project, showing a highlighted
+   snippet for each result; the conversation opens when you pick one. The project picker is searchable by name or
+   folder path. In the side panel, Plan, Changes, Processes and Files fold from their headings, and the browser
+   remembers each choice.
 
 ## Approvals
 
@@ -970,36 +974,37 @@ Partial, cancelled, and failed responses are kept for display but are never fed 
 
 ## Configuration
 
-| Variable                      | Default                                                   | Notes                                                                   |
-| ----------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `NTL_API_KEY`                 | none                                                      | NoTokenLimit; at least one provider key is needed                       |
-| `ANTHROPIC_API_KEY`           | none                                                      | Anthropic's API (`anthropic:` models)                                   |
-| `OPENAI_API_KEY`              | none                                                      | OpenAI's API (`openai:` models)                                         |
-| `OPENROUTER_API_KEY`          | none                                                      | OpenRouter (`openrouter:` models)                                       |
-| `GEMINI_API_KEY`              | none                                                      | Google Gemini (`gemini:` models)                                        |
-| `SEVENAPI_API_KEY`            | none                                                      | 7API (`7api:` models)                                                   |
-| `ANTHROPIC_BASE_URL`          | `https://api.anthropic.com`                               | Change only for a proxy or compatible gateway; https (http: localhost)  |
-| `OPENAI_BASE_URL`             | `https://api.openai.com/v1`                               | Same rules; a server other than OpenAI's lists all its models           |
-| `OPENROUTER_BASE_URL`         | `https://openrouter.ai/api/v1`                            | Same rules                                                              |
-| `GEMINI_BASE_URL`             | `https://generativelanguage.googleapis.com/v1beta/openai` | Same rules                                                              |
-| `SEVENAPI_BASE_URL`           | `https://7api.st/v1`                                      | Same rules                                                              |
-| `NTL_MODEL`                   | none                                                      | Default model; a model chosen in Settings takes precedence              |
-| `NTL_BASE_URL`                | `https://notokenlimit.com/api/v1`                         | Must be HTTPS (plain HTTP is allowed only for localhost)                |
-| `NTL_TIMEOUT_MS`              | `120000`                                                  | Response-header and stream idle timeout, for every provider             |
-| `NTL_MAX_RETRIES`             | `2`                                                       | Retries of transient errors (429, 5xx, network, timeout), all providers |
-| `TAVILY_API_KEY`              | none                                                      | Web search and deep research; reading pages works without it            |
-| `FRIDAY_PORT`                 | `4317`                                                    | The server always binds to `127.0.0.1`                                  |
-| `FRIDAY_WEB_PORT`             | `5173`                                                    | Vite dev server port (`npm run dev` only)                               |
-| `FRIDAY_DATA_DIR`             | `./.data`                                                 | SQLite location (desktop: `~/.config/Friday/data`)                      |
-| `FRIDAY_ENV_FILE`             | `./.env`                                                  | File the keys and settings are read from (desktop: `friday.env`)        |
-| `FRIDAY_WEB_DIST`             | `apps/web/dist`                                           | Built UI the server serves                                              |
-| `FRIDAY_AGENT_MAX_ITERATIONS` | `20`                                                      | Model turns per request before the run pauses as `blocked`              |
-| `FRIDAY_AGENT_MAX_TOOL_CALLS` | `40`                                                      | Tool calls per request before the run pauses as `blocked`               |
-| `FRIDAY_TOOL_TIMEOUT_MS`      | `30000`                                                   | Per-tool-call timeout                                                   |
-| `FRIDAY_TOOL_OUTPUT_CHARS`    | `20000`                                                   | Maximum characters of one tool result sent to the model                 |
-| SSH known hosts               | `<data dir>/ssh/`                                         | Per-host files built from the keys you trusted                          |
-| `FRIDAY_APPROVAL_TTL_MS`      | `900000`                                                  | How long an approval request stays valid (15 minutes)                   |
-| `FRIDAY_GH`                   | `gh` on `PATH`                                            | GitHub CLI used to open pull requests                                   |
+| Variable                      | Default                                                   | Notes                                                                                             |
+| ----------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `NTL_API_KEY`                 | none                                                      | NoTokenLimit; at least one provider key is needed                                                 |
+| `ANTHROPIC_API_KEY`           | none                                                      | Anthropic's API (`anthropic:` models)                                                             |
+| `OPENAI_API_KEY`              | none                                                      | OpenAI's API (`openai:` models)                                                                   |
+| `OPENROUTER_API_KEY`          | none                                                      | OpenRouter (`openrouter:` models)                                                                 |
+| `GEMINI_API_KEY`              | none                                                      | Google Gemini (`gemini:` models)                                                                  |
+| `SEVENAPI_API_KEY`            | none                                                      | 7API (`7api:` models)                                                                             |
+| `ANTHROPIC_BASE_URL`          | `https://api.anthropic.com`                               | Change only for a proxy or compatible gateway; https (http: localhost)                            |
+| `OPENAI_BASE_URL`             | `https://api.openai.com/v1`                               | Same rules; a server other than OpenAI's lists all its models                                     |
+| `OPENROUTER_BASE_URL`         | `https://openrouter.ai/api/v1`                            | Same rules                                                                                        |
+| `GEMINI_BASE_URL`             | `https://generativelanguage.googleapis.com/v1beta/openai` | Same rules                                                                                        |
+| `SEVENAPI_BASE_URL`           | `https://7api.st/v1`                                      | Same rules                                                                                        |
+| `NTL_MODEL`                   | none                                                      | Default model; a model chosen in Settings takes precedence                                        |
+| `NTL_BASE_URL`                | `https://notokenlimit.com/api/v1`                         | Must be HTTPS (plain HTTP is allowed only for localhost)                                          |
+| `NTL_TIMEOUT_MS`              | `120000`                                                  | Response-header and stream idle timeout, for every provider                                       |
+| `NTL_MAX_RETRIES`             | `2`                                                       | Retries of transient errors (429, 5xx, network, timeout), all providers                           |
+| `TAVILY_API_KEY`              | none                                                      | Web search and deep research; reading pages works without it                                      |
+| `FRIDAY_PORT`                 | `4317`                                                    | The server always binds to `127.0.0.1`                                                            |
+| `FRIDAY_WEB_PORT`             | `5173`                                                    | Vite dev server port (`npm run dev` only)                                                         |
+| `FRIDAY_DATA_DIR`             | `./.data`                                                 | SQLite location (desktop: `~/.config/Friday/data`)                                                |
+| `FRIDAY_ENV_FILE`             | `./.env`                                                  | File the keys and settings are read from (desktop: `friday.env`)                                  |
+| `FRIDAY_WEB_DIST`             | `apps/web/dist`                                           | Built UI the server serves                                                                        |
+| `FRIDAY_AGENT_MAX_ITERATIONS` | `20`                                                      | Model turns per request before the run pauses as `blocked`                                        |
+| `FRIDAY_AGENT_MAX_TOOL_CALLS` | `40`                                                      | Tool calls per request before the run pauses as `blocked`                                         |
+| `FRIDAY_TOOL_TIMEOUT_MS`      | `30000`                                                   | Per-tool-call timeout                                                                             |
+| `FRIDAY_TOOL_OUTPUT_CHARS`    | `20000`                                                   | Maximum characters of one tool result sent to the model                                           |
+| SSH known hosts               | `<data dir>/ssh/`                                         | Per-host files built from the keys you trusted                                                    |
+| `FRIDAY_APPROVAL_TTL_MS`      | `900000`                                                  | How long an approval request stays valid (15 minutes)                                             |
+| `FRIDAY_GH`                   | `gh` on `PATH`                                            | GitHub CLI used to open pull requests                                                             |
+| `FRIDAY_CHROME`               | first Chrome/Chromium/Edge found                          | Browser for screenshots, browser flows and PDF export in the web app; the desktop app has its own |
 
 ## Layout
 

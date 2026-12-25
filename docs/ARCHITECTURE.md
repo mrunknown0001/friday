@@ -9,7 +9,9 @@ Browser (React UI)                 Local server (Node, 127.0.0.1 only)          
 │ Settings          │ ◀────────── │ chat/   RunManager, context, prompt      │ ◀────── │ Anthropic    │
 └───────────────────┘   events    │ providers/ ProviderRouter → each API     │         │ OpenAI       │
                                   │ repositories/ → SQLite (.data/friday.db) │         │ OpenRouter   │
-                                  └──────────────────────────────────────────┘         └──────────────┘
+                                  └──────────────────────────────────────────┘         │ Gemini       │
+                                                                                       │ 7API         │
+                                                                                       └──────────────┘
 ```
 
 The browser never talks to a provider and never sees an API key. All model traffic, persistence, and (from Phase 2)
@@ -17,21 +19,22 @@ tool execution happen in the server process.
 
 ## Server modules (`apps/server/src`)
 
-| Module                      | Responsibility                                                                                                                                                  |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config.ts`                 | Validates the environment with zod. Fails fast with variable names only, never values.                                                                          |
-| `db/`                       | Opens SQLite via Node's built-in `node:sqlite` (WAL, foreign keys), applies append-only migrations each in its own transaction, and holds the data-folder lock. |
-| `repositories/`             | Narrow data-access classes: sessions, messages, runs, settings, capabilities, provider calls, usage, audit.                                                     |
-| `providers/types.ts`        | The provider-neutral `LLMProvider` interface and message, tool, and stream-event types.                                                                         |
-| `providers/notokenlimit.ts` | OpenAI SDK adapter: request mapping, streaming, tool-call reassembly, idle timeout, response validation, telemetry.                                             |
-| `providers/errors.ts`       | Maps any SDK or network failure to a `ProviderError` with a `kind` and a `retryable` flag.                                                                      |
-| `providers/retry.ts`        | Bounded exponential backoff with jitter. Retries only transient kinds and honours `Retry-After` (capped).                                                       |
-| `providers/capabilities.ts` | Conservative context-window defaults and a live probe for streaming and tool calling.                                                                           |
-| `providers/tokens.ts`       | Rough token estimates, for context fitting and for usage the provider does not report.                                                                          |
-| `chat/context.ts`           | Token estimation, history fitting (keeps tool-call groups intact), and summarization of history that no longer fits.                                            |
-| `chat/runManager.ts`        | Owns run lifecycles: event buffering for SSE replay, cancellation, checkpointing, persistence, one active run per session.                                      |
-| `http/`                     | Local-only guards, routes, SSE, and error mapping.                                                                                                              |
-| `services.ts`               | Composition root that wires everything together. Tests replace the provider or `fetch` here.                                                                    |
+| Module                          | Responsibility                                                                                                                                                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config.ts`                     | Validates the environment with zod. Fails fast with variable names only, never values.                                                                                                                                           |
+| `db/`                           | Opens SQLite via Node's built-in `node:sqlite` (WAL, foreign keys), applies append-only migrations each in its own transaction, and holds the data-folder lock.                                                                  |
+| `repositories/`                 | Narrow data-access classes: sessions, messages, runs, settings, capabilities, provider calls, usage, audit.                                                                                                                      |
+| `providers/types.ts`            | The provider-neutral `LLMProvider` interface and message, tool, and stream-event types.                                                                                                                                          |
+| `providers/openaiCompatible.ts` | OpenAI SDK adapter shared by NoTokenLimit (`NoTokenLimitProvider`, hidden-prompt overhead), OpenAI, OpenRouter, Gemini and 7API: request mapping, streaming, tool-call reassembly, idle timeout, response validation, telemetry. |
+| `providers/anthropic.ts`        | Anthropic Messages API called directly with `fetch`: SSE parsing, prompt-cache breakpoints, cached-token usage.                                                                                                                  |
+| `providers/errors.ts`           | Maps any SDK or network failure to a `ProviderError` with a `kind` and a `retryable` flag.                                                                                                                                       |
+| `providers/retry.ts`            | Bounded exponential backoff with jitter. Retries only transient kinds and honours `Retry-After` (capped).                                                                                                                        |
+| `providers/capabilities.ts`     | Conservative context-window defaults and a live probe for streaming and tool calling.                                                                                                                                            |
+| `providers/tokens.ts`           | Rough token estimates, for context fitting and for usage the provider does not report.                                                                                                                                           |
+| `chat/context.ts`               | Token estimation, history fitting (keeps tool-call groups intact), and summarization of history that no longer fits.                                                                                                             |
+| `chat/runManager.ts`            | Owns run lifecycles: event buffering for SSE replay, cancellation, checkpointing, persistence, one active run per session.                                                                                                       |
+| `http/`                         | Local-only guards, routes, SSE, and error mapping.                                                                                                                                                                               |
+| `services.ts`                   | Composition root that wires everything together. Tests replace the provider or `fetch` here.                                                                                                                                     |
 
 ### Provider abstraction
 
@@ -134,7 +137,9 @@ changes, the next turn rebuilds the tools and the prompt. With optimization off,
    model continues from the recorded tool work.
 
 Tool failures are returned to the model as `Error: …` results so it can correct itself. They never throw out of the
-loop.
+loop. An array or object argument that a model sends as a JSON string is decoded before validation (`parseToolArgs`
+in `tools/registry.ts`); string fields keep their value, and the decoded set is accepted only if it still passes the
+whole schema, refinements included.
 
 ## Tools and workspace (`tools/`, `workspace/`)
 
@@ -151,6 +156,17 @@ loop.
 | `workspace/detect.ts`     | Stack, package-manager, manifest, and script detection from top-level files.                                                                                                                                                          |
 
 The UI's file explorer (`/api/projects/:id/tree` and `/file`) uses the same `resolveInside` confinement as the agent.
+
+### External folders (`workspace/paths.ts`, `routes/projects.ts`)
+
+A project may list up to 10 folders outside its root (migration 30, `projects.external_folders`; worktrees copy the
+parent's). `Workspace` (`workspaceOf`) carries the root plus those folders; `resolveRead` and `resolveWrite` pick the
+folder that contains an absolute path and apply the same confinement, credential-file and `.git` rules there, with
+an `external` flag on the result. Writes, edits, deletes and moves in an external folder always need their own
+approval (task permissions and "allow similar" never cover them), and a move cannot cross folders. Undo resolves the
+recorded absolute path against the project's current folders. `PUT /api/projects/:id/external-folders` is a user
+action audited as `project_external_folders_changed`. `run_command`, git, tests, the code map and project search stay
+in the project.
 
 ### Projects on SSH hosts (`workspace/remote.ts`, `workspace/projectAccess.ts`)
 
@@ -436,9 +452,14 @@ answered. Pending questions are cancelled at startup. `SessionDetailDto.question
 
 `POST /api/enhance` runs `enhancePrompt`: one `complete` call (`operation: 'enhance'`) with the selected model. It
 sends a system prompt and a redacted user message holding the project summary (from `detectProject`), recent
-messages and the draft. The reply is parsed as JSON: `{"questions": …}` or `{"prompt": …}`. With answers or
-`noQuestions` it must be a prompt. In the web app, `usePromptEnhancer` keeps the state (questions, Undo) next to the
-composer; `QuestionForm` is shared by both kinds of question.
+messages, the conversation's mode, its open plan step, how its last run ended, and the draft. The reply is parsed as
+JSON: `{"questions": …}` or `{"prompt": …, "recommendation": …}`. With answers or `noQuestions` it must be a prompt.
+The recommendation (`label`, `reason`, optional `mode`) is validated separately: a missing or broken one is dropped
+without failing the prompt, label and reason are clipped to 40 and 200 characters, and an unknown mode or one that
+changes nothing (the current mode, or Code from Auto) becomes `null`. It costs no extra call. In the web app,
+`usePromptEnhancer` keeps the state (questions, Undo, recommendation) next to the composer and shows the
+recommendation under the message box with a **Switch to … mode** button that only changes the mode; `QuestionForm` is
+shared by both kinds of question.
 
 ## Coding agent (Phase 4)
 
@@ -513,8 +534,10 @@ project or with no project.
 
 - `lib/api.ts` is a typed fetch client. It adds the `x-friday-client` header on mutating requests.
 - `lib/useRunStream.ts` wraps `EventSource` with automatic reconnect and de-duplication by `seq`.
-- `components/` contains Sidebar (project switcher), ChatView (messages, tool activity groups, live run, approval cards, run records, error/retry/continue card, composer), SidePanel (plan, changes with undo, file explorer), ApprovalCard and DiffView, RunSummary (verification report and rollback), DeploymentPlanCard, DevopsSettings (SSH hosts, log sources), MemoryDialog, MemoriesUsed, AddProjectDialog, SettingsDialog, and
+- `components/` contains Sidebar (project switcher, searchable `ProjectPicker`, conversation search), ChatView (messages, tool activity groups, live run, approval cards, run records, error/retry/continue card, composer, `ModePicker`, `PromptEnhancer`), SidePanel (foldable plan, changes with undo, processes, file explorer), ApprovalCard and DiffView, RunSummary (verification report and rollback), DeploymentPlanCard, DevopsSettings (SSH hosts, log sources), MemoryDialog, MemoriesUsed, AddProjectDialog, ProjectSettingsDialog (external folders), SettingsDialog, and
   small shadcn-style primitives (`ui/`) built on native elements such as `<dialog>`.
+- Conversation search calls `GET /api/sessions/search` (titles and message text in the selected project); the project
+  picker filters by name or folder path. Panel section folding is stored in the browser.
 - Markdown is rendered with react-markdown, GFM, and highlight.js. Raw HTML in model output is not rendered. The
   renderer and the file viewer's highlighter are separate chunks loaded on demand (the renderer is prefetched when the
   app is idle), which keeps the initial bundle at about a third of its former size.
