@@ -162,10 +162,12 @@ const DOCUMENT_FILE = /\.(pdf|docx|xlsx|pptx)$/i;
 function DocumentFileViewer({
   projectId,
   path,
+  remote,
   onClose,
 }: {
   projectId: string;
   path: string;
+  remote: boolean;
   onClose: () => void;
 }) {
   return (
@@ -173,7 +175,7 @@ function DocumentFileViewer({
       <p className="mb-3 text-sm text-zinc-300">
         A {path.split('.').at(-1)!.toUpperCase()} document. Open it in its app, or download it.
       </p>
-      <DocumentActions projectId={projectId} path={path} />
+      <DocumentActions projectId={projectId} path={path} remote={remote} />
     </Dialog>
   );
 }
@@ -230,7 +232,7 @@ function decodeLink(href: string): string {
 
 /** Resolve a relative Markdown link against the file it appears in. */
 function relativePath(from: string, href: string): string | null {
-  const target = href.split('#')[0]!.split('?')[0]!;
+  const target = decodeLink(href.split('#')[0]!.split('?')[0]!);
   if (!target || target.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(target)) return null;
   const parts = from.split('/').slice(0, -1);
   for (const part of target.split('/')) {
@@ -634,7 +636,9 @@ export function SidePanel({
           <p className="px-3 text-xs text-amber-400">
             {project.remote
               ? `${project.remote.name}'s host key is no longer trusted. Trust it again in Settings → SSH hosts.`
-              : 'The project folder is missing or has moved.'}
+              : project.worktree?.status === 'discarded'
+                ? 'Task discarded: its worktree folder was removed.'
+                : 'The project folder is missing or has moved.'}
           </p>
         ) : treeError ? (
           <p className="px-3 text-xs text-red-400">{treeError}</p>
@@ -682,6 +686,7 @@ export function SidePanel({
           <DocumentFileViewer
             projectId={project.id}
             path={viewing.path}
+            remote={!!project.remote}
             onClose={() => setViewing(null)}
           />
         ) : IMAGE_FILE.test(viewing.path) ? (

@@ -199,6 +199,25 @@ describe('database connection routes', () => {
       { name: 'lite', engine: 'sqlite', environment: 'development', path: 'app.sqlite' },
       'invalid_path',
     );
+    const host = s.sshHosts.create({
+      name: 'web-staging',
+      hostname: '203.0.113.5',
+      port: 22,
+      username: 'deploy',
+      identityFile: null,
+      environment: 'staging',
+    });
+    const remote = s.projects.create('remote', '/var/www/remote', host.id);
+    await bad(
+      {
+        name: 'remote-lite',
+        engine: 'sqlite',
+        environment: 'development',
+        projectId: remote.id,
+        path: 'app.sqlite',
+      },
+      'invalid_path',
+    );
 
     const created = await post(pg);
     expect(created.statusCode).toBe(201);

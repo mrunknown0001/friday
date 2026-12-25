@@ -26,7 +26,7 @@ describe('file viewer', () => {
     const content = [
       '# Roadmap',
       '',
-      '- ✅ <a id="phase-1"></a>**Phase 1** — see [the phase](#phase-1) and [security](SECURITY.md).',
+      '- ✅ <a id="phase-1"></a>**Phase 1** — see [the phase](#phase-1), [security](SECURITY.md) and [notes](my%20notes.md).',
     ].join('\n');
     mockFile('docs/ROADMAP.md', content);
     const scroll = vi.fn();
@@ -57,6 +57,8 @@ describe('file viewer', () => {
 
     fireEvent.click(screen.getByRole('link', { name: 'security' }));
     expect(onOpenFile).toHaveBeenCalledWith('docs/SECURITY.md', null);
+    fireEvent.click(screen.getByRole('link', { name: 'notes' }));
+    expect(onOpenFile).toHaveBeenCalledWith('docs/my notes.md', null);
 
     fireEvent.click(screen.getByRole('button', { name: 'Source' }));
     expect(screen.getByRole('button', { name: 'Source' }).getAttribute('aria-pressed')).toBe(

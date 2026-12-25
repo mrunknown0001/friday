@@ -228,7 +228,7 @@ const STATUS_ICON = {
   skipped: <CircleSlash className="h-3.5 w-3.5 text-zinc-500" aria-label="skipped" />,
 } as const;
 
-function ToolRow({ item }: { item: ToolItem }) {
+function ToolRow({ item, remote }: { item: ToolItem; remote: boolean }) {
   const [open, setOpen] = useState(false);
   const live = item.status === 'running' && !!item.terminal;
   const expandable =
@@ -273,7 +273,12 @@ function ToolRow({ item }: { item: ToolItem }) {
       </button>
       {shown && item.approval && (
         <div className="mx-2 mb-1 rounded border border-zinc-800 bg-zinc-950/60">
-          <ApprovalCard approval={item.approval} onDecide={async () => undefined} compact />
+          <ApprovalCard
+            approval={item.approval}
+            onDecide={async () => undefined}
+            compact
+            remote={remote}
+          />
         </div>
       )}
       {shown && (item.output ?? item.terminal) && (
@@ -294,7 +299,14 @@ function ToolRow({ item }: { item: ToolItem }) {
 }
 
 /** A group of consecutive tool calls, shown as a compact timeline. */
-export function ToolActivity({ items }: { items: ToolItem[] }) {
+export function ToolActivity({
+  items,
+  remote = false,
+}: {
+  items: ToolItem[];
+  /** The project is on an SSH host: local-only approval actions are unavailable. */
+  remote?: boolean;
+}) {
   if (items.length === 0) return null;
   const plans = items.flatMap((i) => (i.deploymentPlan ? [i.deploymentPlan] : []));
   const reviews = items.flatMap((i) => (i.review ? [i.review] : []));
@@ -310,7 +322,7 @@ export function ToolActivity({ items }: { items: ToolItem[] }) {
       <div className="ml-10 rounded-lg border border-zinc-800 bg-zinc-900/40 py-1">
         <ul aria-label="Tool activity">
           {items.map((item) => (
-            <ToolRow key={item.key} item={item} />
+            <ToolRow key={item.key} item={item} remote={remote} />
           ))}
         </ul>
       </div>

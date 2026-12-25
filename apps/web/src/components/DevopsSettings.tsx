@@ -67,6 +67,30 @@ function HostRow({ host, onChanged }: { host: SshHostDto; onChanged: () => void 
           >
             Scan host key
           </Button>
+          {host.trustedFingerprints.length > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={async () => {
+                const ok = await confirm({
+                  title: `Untrust ${host.name}'s host key?`,
+                  message:
+                    'Projects on this host become unavailable until you trust its key again.',
+                  confirmLabel: 'Untrust',
+                  danger: true,
+                });
+                if (ok)
+                  void act(async () => {
+                    await api.untrustSshHost(host.id);
+                    setScanned(null);
+                    onChanged();
+                  });
+              }}
+            >
+              Untrust key
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"

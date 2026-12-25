@@ -91,9 +91,7 @@ export function QuestionForm({
                       name={`${id}-${i}`}
                       className="sr-only"
                       checked={on}
-                      // A radio can't be unchecked by clicking it; the click toggles instead.
-                      onChange={() => undefined}
-                      onClick={() => toggle(o.label)}
+                      onChange={() => toggle(o.label)}
                     />
                     <span>
                       <span className="font-medium">{o.label}</span>

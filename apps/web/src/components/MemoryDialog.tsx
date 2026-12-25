@@ -265,7 +265,7 @@ export function MemoryDialog({
               Use memory in {project.name}
             </label>
           )}
-          {project && (
+          {project && !project.remote && (
             <Button
               size="sm"
               className="ml-auto"

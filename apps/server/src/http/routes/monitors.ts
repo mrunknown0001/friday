@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { SERVICE_NAME } from '../../compose/compose.js';
 import { checkUrl, DISK_PATH, UNIT } from '../../monitors/checks.js';
 import type { Services } from '../../services.js';
+import { localProject } from '../../workspace/projectAccess.js';
 import { HttpError } from '../errors.js';
 import { parseInput } from '../validation.js';
 
@@ -84,6 +85,12 @@ export function registerMonitorRoutes(app: FastifyInstance, s: Services) {
     if (body.projectId) {
       const p = s.projects.get(body.projectId);
       if (!p) throw new HttpError(404, 'project_not_found', 'Project not found.');
+      if ((t.kind === 'process' || t.kind === 'compose') && !localProject(p))
+        throw new HttpError(
+          400,
+          'local_project_required',
+          'Process and Compose monitors need a project on this machine.',
+        );
     }
     const same = s.monitors.byName(body.name);
     if (same && same.id !== exceptId)

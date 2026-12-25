@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { DbError, testConnection } from '../../databases/clients.js';
 import { secretVarProblem } from '../../databases/service.js';
 import type { Services } from '../../services.js';
+import { localProject } from '../../workspace/projectAccess.js';
 import { HttpError } from '../errors.js';
 import { parseInput } from '../validation.js';
 
@@ -45,7 +46,8 @@ export function registerDatabaseRoutes(app: FastifyInstance, s: Services) {
         'connection_exists',
         `A connection named "${body.name}" already exists.`,
       );
-    if (body.projectId && !s.projects.get(body.projectId))
+    const project = body.projectId ? s.projects.get(body.projectId) : null;
+    if (body.projectId && !project)
       throw new HttpError(400, 'project_not_found', 'That project does not exist.');
     if (body.secretVar) {
       const problem = secretVarProblem(body.secretVar);
@@ -53,11 +55,11 @@ export function registerDatabaseRoutes(app: FastifyInstance, s: Services) {
     }
     if (body.engine === 'sqlite') {
       if (!body.path) throw new HttpError(400, 'path_required', 'Give the SQLite database file.');
-      if (!path.isAbsolute(body.path) && !body.projectId)
+      if (!path.isAbsolute(body.path) && !localProject(project))
         throw new HttpError(
           400,
           'invalid_path',
-          'Use an absolute path, or pick the project the file belongs to.',
+          'Use an absolute path, or pick a project on this machine the file belongs to.',
         );
       return {
         ...body,

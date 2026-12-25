@@ -60,4 +60,11 @@ describe('document approval card', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Open roadmap.pdf' }));
     await waitFor(() => expect(open).toHaveBeenCalledWith('p1', 'docs/roadmap.pdf'));
   });
+
+  it('hides Open on a project on an SSH host, keeping Download', async () => {
+    vi.spyOn(api, 'previewStatus').mockResolvedValue({ screenshots: 'desktop', openFiles: true });
+    render(<ApprovalCard approval={card('executed')} remote onDecide={vi.fn()} />);
+    expect(screen.getByRole('link', { name: 'Download roadmap.pdf' })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Open/ })).toBeNull());
+  });
 });

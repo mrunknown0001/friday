@@ -77,9 +77,10 @@ const SNIPPET_AFTER = 110;
 /** A one-line excerpt of `text` around the first occurrence of `needle` (lowercase). */
 export function snippetAround(text: string, needle: string): string {
   const flat = text.replace(/\s+/g, ' ').trim();
-  const at = Math.max(0, flat.toLowerCase().indexOf(needle));
+  const target = needle.replace(/\s+/g, ' ').trim().toLowerCase();
+  const at = Math.max(0, flat.toLowerCase().indexOf(target));
   const start = Math.max(0, at - SNIPPET_BEFORE);
-  const end = Math.min(flat.length, at + needle.length + SNIPPET_AFTER);
+  const end = Math.min(flat.length, at + target.length + SNIPPET_AFTER);
   return `${start > 0 ? '…' : ''}${flat.slice(start, end).trim()}${end < flat.length ? '…' : ''}`;
 }
 
@@ -133,7 +134,6 @@ export class SessionRepo {
    * Newest first. Tool output is not searched.
    */
   search(query: string, projectId: string | null, limit = 30): SessionSearchHit[] {
-    const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
     const scope =
       projectId === null
         ? 's.project_id IS NULL'
@@ -145,15 +145,15 @@ export class SessionRepo {
              SELECT r.status FROM runs r WHERE r.session_id = s.id ORDER BY r.started_at DESC, r.rowid DESC LIMIT 1
            ) AS last_run_status, (
              SELECT m.content FROM messages m
-             WHERE m.session_id = s.id AND m.role IN ('user', 'assistant') AND m.content LIKE ? ESCAPE '\\'
+             WHERE m.session_id = s.id AND m.role IN ('user', 'assistant') AND friday_contains(m.content, ?)
              ORDER BY m.id DESC LIMIT 1
            ) AS hit
            FROM sessions s WHERE ${scope}
          )
-         WHERE title LIKE ? ESCAPE '\\' OR hit IS NOT NULL
+         WHERE friday_contains(title, ?) OR hit IS NOT NULL
          ORDER BY updated_at DESC LIMIT ?`,
       )
-      .all(pattern, ...(projectId === null ? [] : [projectId, projectId]), pattern, limit) as Array<
+      .all(query, ...(projectId === null ? [] : [projectId, projectId]), query, limit) as Array<
       SessionRow & { hit: string | null }
     >;
     const needle = query.toLowerCase();

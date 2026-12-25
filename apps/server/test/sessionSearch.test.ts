@@ -69,6 +69,19 @@ describe('conversation search', () => {
     expect((await search('o')).results[0]!.session.id).toBe(deploy.id);
   });
 
+  it('matches non-ASCII text case-insensitively', async () => {
+    const { s, project, search } = await setup();
+    const cafe = s.sessions.create('CAFÉ notes', project.id);
+    s.messages.insert({
+      sessionId: cafe.id,
+      role: 'user',
+      content: 'My RÉSUMÉ is attached.',
+      status: 'complete',
+    });
+    expect((await search('café')).results.map((r) => r.session.id)).toEqual([cafe.id]);
+    expect((await search('résumé')).results.map((r) => r.session.id)).toEqual([cafe.id]);
+  });
+
   it('treats % and _ literally and refuses an empty query', async () => {
     const { s, project, search } = await setup();
     const pct = s.sessions.create('Discount 100% off', project.id);

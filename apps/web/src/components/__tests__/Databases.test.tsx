@@ -1,4 +1,4 @@
-import type { ApprovalDto, DbConnectionDto } from '@friday/shared';
+import type { ApprovalDto, DbConnectionDto, ProjectDto } from '@friday/shared';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../lib/api';
@@ -109,6 +109,46 @@ describe('database settings', () => {
     vi.spyOn(api, 'projects').mockResolvedValue({
       projects: [{ id: 'p1', name: 'shop' } as never],
     });
+  });
+
+  it('excludes worktrees, and remote projects for SQLite, from Used in', async () => {
+    const local = { id: 'p1', name: 'shop', worktree: null, remote: null };
+    const worktree = {
+      id: 'w1',
+      name: 'shop task',
+      worktree: { status: 'active' },
+      remote: null,
+    };
+    const remote = {
+      id: 'r1',
+      name: 'web',
+      worktree: null,
+      remote: {
+        hostId: 'h1',
+        name: 'web',
+        hostname: '203.0.113.5',
+        port: 22,
+        username: 'deploy',
+        environment: 'staging',
+      },
+    };
+    vi.mocked(api.projects).mockResolvedValue({
+      projects: [local, worktree, remote] as unknown as ProjectDto[],
+    });
+    render(<DatabaseSettings />);
+    await screen.findByText('shop-dev');
+    const form = screen.getByRole('form', { name: 'Add database connection' });
+    const options = (label: RegExp) =>
+      [...(within(form).getByLabelText(label) as HTMLSelectElement).options].map(
+        (o) => o.textContent,
+      );
+    expect(options(/^Used in/)).toEqual([
+      'Any conversation',
+      'Project shop only',
+      'Project web only',
+    ]);
+    fireEvent.change(within(form).getByLabelText('Database'), { target: { value: 'sqlite' } });
+    expect(options(/^Used in/)).toEqual(['Any conversation', 'Project shop only']);
   });
 
   it('lists connections, tests one, and adds one by variable name only', async () => {

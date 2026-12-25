@@ -124,6 +124,47 @@ describe('health monitors panel', () => {
     });
   });
 
+  it('offers only local projects for process and compose monitors', async () => {
+    vi.spyOn(api, 'sshHosts').mockResolvedValue({ hosts: [staging] });
+    const remote = {
+      ...project,
+      id: 'p2',
+      name: 'web',
+      remote: {
+        hostId: 'h1',
+        name: 'web-staging',
+        hostname: '203.0.113.5',
+        port: 22,
+        username: 'deploy',
+        environment: 'staging',
+      },
+    } as unknown as ProjectDto;
+    render(
+      <MonitorsDialog
+        monitors={[]}
+        projects={[project, remote]}
+        defaultProjectId="p1"
+        onClose={vi.fn()}
+        onChanged={vi.fn()}
+        onInvestigate={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Add monitor/ }));
+    const form = screen.getByRole('form', { name: 'Monitor' });
+    fireEvent.change(within(form).getByLabelText('Checks'), { target: { value: 'process' } });
+    const projectSelect = within(form).getByLabelText('Project') as HTMLSelectElement;
+    expect([...projectSelect.options].map((o) => o.textContent)).toEqual([
+      'Choose a project…',
+      'shop',
+    ]);
+    fireEvent.change(within(form).getByLabelText('Checks'), { target: { value: 'http' } });
+    expect(
+      [...(within(form).getByLabelText(/^Project/) as HTMLSelectElement).options].map(
+        (o) => o.textContent,
+      ),
+    ).toEqual(['None', 'shop', 'web']);
+  });
+
   it('pauses a monitor and checks one on request', async () => {
     const update = vi.spyOn(api, 'updateMonitor').mockResolvedValue(monitor());
     const checkNow = vi.spyOn(api, 'checkMonitor').mockResolvedValue(monitor());

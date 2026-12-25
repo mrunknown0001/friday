@@ -75,7 +75,7 @@ export function buildRunReport(runId: string, deps: ReportDeps): RunReport {
     // Only for files on this machine; a project on an SSH host isn't re-read for the report.
     const root = localProject(deps.projects.get(c.projectId))?.rootPath;
     if (!c.revertedAt && root && latestByPath.get(c.path) === c) {
-      const now = currentHash(path.join(root, c.path));
+      const now = currentHash(path.resolve(root, c.path));
       modifiedSince = now !== c.afterHash;
     }
     return {

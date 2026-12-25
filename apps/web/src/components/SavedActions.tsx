@@ -63,6 +63,7 @@ function StepEditor({
   onRemove: () => void;
 }) {
   const where = step.target.kind === 'local' ? 'local' : step.target.hostId;
+  const trustedHosts = hosts.filter((h) => h.trustedFingerprints.length > 0);
   return (
     <li
       aria-label={`Step ${n}`}
@@ -123,13 +124,17 @@ function StepEditor({
             className={`${input} mt-1`}
           >
             <option value="local">This project, on this machine</option>
-            {hosts.map((h) => (
+            {trustedHosts.map((h) => (
               <option key={h.id} value={h.id}>
-                SSH: {h.name} ({h.environment})
+                SSH: {hostLabel(hosts, h.id)}
               </option>
             ))}
-            {step.target.kind === 'ssh' && !hosts.some((h) => h.id === where) && (
-              <option value={where}>A removed SSH host</option>
+            {step.target.kind === 'ssh' && !trustedHosts.some((h) => h.id === where) && (
+              <option value={where}>
+                {hosts.some((h) => h.id === where)
+                  ? `SSH: ${hostLabel(hosts, where)} — host key not trusted`
+                  : 'A removed SSH host'}
+              </option>
             )}
           </select>
         </label>

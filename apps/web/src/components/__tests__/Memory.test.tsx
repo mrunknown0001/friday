@@ -1,8 +1,8 @@
 import type { MemoryDto, ProjectDto } from '@friday/shared';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoriesUsed } from '../MemoriesUsed';
+import { MemoriesSaved, MemoriesUsed } from '../MemoriesUsed';
 
 const apiMock = vi.hoisted(() => ({
   memorySettings: vi.fn(),
@@ -83,6 +83,19 @@ describe('MemoriesUsed', () => {
     const { container } = render(<MemoriesUsed refs={[]} />);
     expect(container.innerHTML).toBe('');
   });
+
+  it('shows memories saved during a live run', () => {
+    render(
+      <MemoriesSaved
+        memories={[
+          mem({ id: 'live', content: 'Deploys run from the release branch.', scope: 'project' }),
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Saved 1 new memory/ }));
+    const list = screen.getByRole('list', { name: 'Memories saved' });
+    expect(within(list).getByText('Deploys run from the release branch.')).toBeTruthy();
+  });
 });
 
 describe('MemoryDialog', () => {
@@ -128,5 +141,16 @@ describe('MemoryDialog', () => {
       enabled: true,
       disabledProjectIds: ['p1'],
     });
+  });
+
+  it('hides memory export for a project on an SSH host', async () => {
+    render(
+      <MemoryDialog
+        project={{ ...project, remote: { name: 'web' } as never }}
+        onClose={() => undefined}
+      />,
+    );
+    await screen.findByRole('region', { name: 'Saved memories' });
+    expect(screen.queryByRole('button', { name: /Export to/ })).toBeNull();
   });
 });

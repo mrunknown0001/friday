@@ -151,6 +151,9 @@ function ConnectionForm({
   };
   const sqlite = form.engine === 'sqlite';
   const url = !sqlite && form.mode === 'url';
+  const projectChoices = projects.filter(
+    (p) => (!p.worktree && (!sqlite || !p.remote)) || p.id === form.projectId,
+  );
   return (
     <form
       onSubmit={(e) => void submit(e)}
@@ -176,7 +179,7 @@ function ConnectionForm({
       <Field label="Used in">
         <select className={input} value={form.projectId} onChange={set('projectId')}>
           <option value="">Any conversation</option>
-          {projects.map((p) => (
+          {projectChoices.map((p) => (
             <option key={p.id} value={p.id}>
               Project {p.name} only
             </option>

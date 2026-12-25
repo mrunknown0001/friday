@@ -342,6 +342,7 @@ export function MonitorForm({
   const setTarget = (next: Partial<MonitorTarget>) =>
     setDraft({ ...draft, target: { ...t, ...next } as MonitorTarget });
   const needsProject = t.kind === 'process' || t.kind === 'compose';
+  const projectChoices = projects.filter((p) => !p.worktree && (!needsProject || !p.remote));
   const trusted = hosts.filter((h) => h.trustedFingerprints.length);
 
   const save = async (e: FormEvent) => {
@@ -565,13 +566,11 @@ export function MonitorForm({
             required={needsProject}
           >
             <option value="">{needsProject ? 'Choose a project…' : 'None'}</option>
-            {projects
-              .filter((p) => !p.worktree)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+            {projectChoices.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
           </select>,
           needsProject ? undefined : 'Investigate opens a conversation in this project.',
         )}

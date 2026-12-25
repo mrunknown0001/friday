@@ -379,6 +379,7 @@ describe('monitor routes', () => {
       identityFile: null,
       environment: 'staging',
     });
+    const remote = s.projects.create('remote', '/var/www/remote', ssh.id);
     const post = (payload: object) =>
       app.inject({ method: 'POST', url: '/api/monitors', headers: H, payload });
 
@@ -396,6 +397,22 @@ describe('monitor routes', () => {
     await bad({ name: 'a', target: { kind: 'http', url: 'ftp://x/' } }, 'invalid_url');
     await bad({ name: 'b', target: { kind: 'http', url: 'https://u:p@x.test/' } }, 'invalid_url');
     await bad({ name: 'c', target: { kind: 'process', processName: 'dev' } }, 'project_required');
+    await bad(
+      {
+        name: 'rp',
+        projectId: remote.id,
+        target: { kind: 'process', processName: 'dev' },
+      },
+      'local_project_required',
+    );
+    await bad(
+      {
+        name: 'rc',
+        projectId: remote.id,
+        target: { kind: 'compose', service: 'web' },
+      },
+      'local_project_required',
+    );
     await bad({ name: 'd', target: { kind: 'ssh', hostId: ssh.id } }, 'untrusted_host');
     s.sshHosts.setTrusted(ssh.id, [{ fingerprint: 'SHA256:abc', line: 'x ssh-ed25519 AAAA' }]);
     await bad(

@@ -111,6 +111,21 @@ describe('project picker', () => {
   });
 });
 
+describe('side panel', () => {
+  it('explains a discarded task worktree instead of a missing project folder', async () => {
+    vi.spyOn(api, 'projectTree').mockResolvedValue({ path: '', entries: [], truncated: false });
+    const discarded = project('w1', 'shop task', '/srv/shop-wt', {
+      available: false,
+      worktree: { status: 'discarded' } as never,
+    });
+    render(<SidePanel project={discarded} plan={null} changes={[]} onRevert={vi.fn()} />);
+    expect(
+      await screen.findByText('Task discarded: its worktree folder was removed.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('The project folder is missing or has moved.')).toBeNull();
+  });
+});
+
 describe('conversation search', () => {
   const hit = (id: string, title: string, snippet: string | null, titleMatch = false) =>
     ({ session: session(id, title), titleMatch, snippet }) as SessionSearchResultDto;

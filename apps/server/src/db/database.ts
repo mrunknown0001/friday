@@ -40,7 +40,12 @@ function loadSqlite(): typeof Sqlite {
 
 /** A bare connection with no migrations applied (tests use it to exercise `migrate`). */
 export function openSqlite(file: string): Db {
-  return new (loadSqlite().DatabaseSync)(file) as Db;
+  const db = new (loadSqlite().DatabaseSync)(file);
+  db.function('friday_contains', { deterministic: true }, (haystack, needle) => {
+    if (typeof haystack !== 'string' || typeof needle !== 'string') return 0;
+    return haystack.toLowerCase().includes(needle.toLowerCase()) ? 1 : 0;
+  });
+  return db as unknown as Db;
 }
 
 /** Open (creating if needed) the SQLite database and apply pending migrations. */

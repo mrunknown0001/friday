@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { revertFileChange } from '../src/approvals/revert.js';
 import { covers, similarScope } from '../src/approvals/taskPermission.js';
+import { buildRunReport } from '../src/reports/runReport.js';
 import { detectToolEnvironment } from '../src/workspace/environment.js';
 import {
   resolveExternalFolder,
@@ -238,6 +239,45 @@ describe('agent tools in external folders', () => {
     expect(String(removed)).toMatch(/outside the project root/);
     await revertFileChange(newest, workspaceOf(project));
     expect(fs.readFileSync(file, 'utf8')).toContain('return a + b + 0;');
+  });
+
+  it('does not mark an unchanged external folder edit as edited elsewhere', async () => {
+    const file = (lib: string) => path.join(lib, 'src/math.ts');
+    const { s, session, lib } = setup((lib) => [
+      {
+        toolCalls: [
+          call(
+            'edit_file',
+            {
+              path: file(lib),
+              edits: [{ old_text: 'return a + b;', new_text: 'return b + a;' }],
+              reason: 'Demo change outside the project',
+            },
+            'e1',
+          ),
+        ],
+      },
+      { chunks: ['edited'] },
+    ]);
+    const { run } = s.runManager.startMessage(session.id, 'change the lib');
+    const approved = await new Promise<ApprovalDto>((resolve) => {
+      const sub = s.runManager.subscribe(run.id, 0, (e) => {
+        if (e.type === 'approval_requested') resolve(e.approval);
+      });
+      for (const e of sub?.replay ?? []) if (e.type === 'approval_requested') resolve(e.approval);
+    });
+    s.approvals.decide(approved.id, {
+      decision: 'approve',
+      actionHash: approved.actionHash,
+      sessionId: session.id,
+    });
+    await s.runManager.waitFor(run.id);
+    expect(buildRunReport(run.id, s).files[0]).toMatchObject({
+      path: file(lib),
+      modifiedSince: false,
+    });
+    fs.appendFileSync(file(lib), '// changed outside Friday\n');
+    expect(buildRunReport(run.id, s).files[0]!.modifiedSince).toBe(true);
   });
 
   it('refuses moves between the project and an external folder', async () => {

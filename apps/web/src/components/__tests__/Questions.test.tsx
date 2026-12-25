@@ -292,6 +292,17 @@ describe('question card', () => {
     expect(onAnswer).toHaveBeenLastCalledWith({ skip: true });
   });
 
+  it('changes radio selection through input change events (keyboard arrow navigation)', () => {
+    render(<QuestionCard question={question()} onAnswer={vi.fn()} />);
+    const card = screen.getByRole('region', { name: 'Friday has a question' });
+    const postgres = within(card).getByRole('radio', { name: /Postgres/ }) as HTMLInputElement;
+    fireEvent.change(postgres, { target: { checked: true } });
+    expect(postgres.checked).toBe(true);
+    expect((within(card).getByRole('radio', { name: /Redis/ }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+  });
+
   it('shows a failed answer, and what was answered afterwards', async () => {
     const { rerender } = render(
       <QuestionCard

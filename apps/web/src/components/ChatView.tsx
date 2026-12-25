@@ -47,7 +47,7 @@ import { RunActionDialog } from './SavedActions';
 import { WorktreeBadge } from './WorktreeBadge';
 import { WorktreeDialog } from './WorktreeDialog';
 import { ATTACH_IMAGE_EVENT } from './PreviewPane';
-import { MemoriesUsed } from './MemoriesUsed';
+import { MemoriesSaved, MemoriesUsed } from './MemoriesUsed';
 import { RunSummary } from './RunSummary';
 import { ModePicker, modeInfo } from './ModePicker';
 import { SuggestionChips } from './SuggestionChips';
@@ -356,11 +356,13 @@ function LiveOutput({
   byCall,
   plans,
   cards,
+  remote,
 }: {
   live: LiveRun;
   byCall: Map<string, ApprovalDto>;
   plans: Map<string, DeploymentPlanDto>;
   cards: CallCards;
+  remote: boolean;
 }) {
   const groups: Array<{ kind: 'text'; text: string } | { kind: 'tools'; items: ToolItem[] }> = [];
   for (const b of live.blocks) {
@@ -396,7 +398,7 @@ function LiveOutput({
         g.kind === 'text' ? (
           <AssistantRow key={i} content={g.text} />
         ) : (
-          <ToolActivity key={i} items={g.items} />
+          <ToolActivity key={i} items={g.items} remote={remote} />
         ),
       )}
       <div className="ml-10 flex items-center gap-2 text-xs text-zinc-400" role="status">
@@ -797,17 +799,25 @@ export function ChatView(props: Props) {
                     )}
                   </div>
                 ) : (
-                  <ToolActivity key={r.key} items={r.items} />
+                  <ToolActivity key={r.key} items={r.items} remote={!!project?.remote} />
                 ),
               )}
               {running && <MemoriesUsed refs={live.memoriesUsed} />}
+              {running && <MemoriesSaved memories={live.memoriesSaved} />}
               {running && (
-                <LiveOutput live={live} byCall={byCall} plans={plansByCall} cards={cards} />
+                <LiveOutput
+                  live={live}
+                  byCall={byCall}
+                  plans={plansByCall}
+                  cards={cards}
+                  remote={!!project?.remote}
+                />
               )}
               {pending.map((a) => (
                 <ApprovalCard
                   key={a.id}
                   approval={a}
+                  remote={!!project?.remote}
                   onDecide={(decision, note, confirmation, allowSimilar) =>
                     onDecide(a, decision, note, confirmation, allowSimilar)
                   }

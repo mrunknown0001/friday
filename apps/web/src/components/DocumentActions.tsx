@@ -14,7 +14,16 @@ function canOpenFiles(): Promise<boolean> {
 }
 
 /** Open a generated document in its app (desktop) or download it (browser). */
-export function DocumentActions({ projectId, path }: { projectId: string; path: string }) {
+export function DocumentActions({
+  projectId,
+  path,
+  remote = false,
+}: {
+  projectId: string;
+  path: string;
+  /** Opening in a local app is unavailable for projects on an SSH host. */
+  remote?: boolean;
+}) {
   const [openable, setOpenable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +51,7 @@ export function DocumentActions({ projectId, path }: { projectId: string; path: 
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {openable && (
+      {openable && !remote && (
         <Button size="sm" onClick={() => void open()} disabled={busy} aria-label={`Open ${name}`}>
           {busy ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />

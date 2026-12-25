@@ -294,9 +294,11 @@ const FORMAT_LABEL = { pdf: 'PDF', docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoin
 function DocumentDetails({
   d,
   projectId,
+  remote,
 }: {
   d: Extract<ApprovalDto['details'], { kind: 'document' }>;
   projectId: string | null;
+  remote: boolean;
 }) {
   return (
     <div className="space-y-2">
@@ -319,7 +321,7 @@ function DocumentDetails({
           </li>
         ))}
       </ul>
-      {projectId && <DocumentActions projectId={projectId} path={d.path} />}
+      {projectId && <DocumentActions projectId={projectId} path={d.path} remote={remote} />}
     </div>
   );
 }
@@ -512,7 +514,7 @@ function OnHost({ r }: { r: RemoteTargetDto }) {
   );
 }
 
-function Details({ approval }: { approval: ApprovalDto }) {
+function Details({ approval, remote }: { approval: ApprovalDto; remote: boolean }) {
   const d = approval.details;
   if (d.kind === 'git') {
     return (
@@ -576,6 +578,7 @@ function Details({ approval }: { approval: ApprovalDto }) {
       <DocumentDetails
         d={d}
         projectId={approval.status === 'executed' ? approval.projectId : null}
+        remote={remote}
       />
     );
   const shown = d.argv ? displayArgv(d.argv) : (d.shellCommand ?? '');
@@ -1160,9 +1163,17 @@ export interface ApprovalCardProps {
   onCancelRun?: (() => void) | undefined;
   /** Compact read-only view (inside tool history). */
   compact?: boolean;
+  /** The project is on an SSH host: local-only actions are unavailable. */
+  remote?: boolean;
 }
 
-export function ApprovalCard({ approval, onDecide, onCancelRun, compact }: ApprovalCardProps) {
+export function ApprovalCard({
+  approval,
+  onDecide,
+  onCancelRun,
+  compact,
+  remote = false,
+}: ApprovalCardProps) {
   const pending = approval.status === 'pending';
   const remaining = useCountdown(approval.expiresAt, pending);
   const expired = pending && remaining <= 0;
@@ -1238,7 +1249,7 @@ export function ApprovalCard({ approval, onDecide, onCancelRun, compact }: Appro
           {approval.reason}
         </p>
       )}
-      <Details approval={approval} />
+      <Details approval={approval} remote={remote} />
       {approval.decisionNote && !pending && (
         <p className="text-xs text-zinc-400">
           <span className="font-medium text-zinc-300">Note:</span> {approval.decisionNote}

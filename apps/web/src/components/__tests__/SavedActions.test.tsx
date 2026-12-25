@@ -115,6 +115,19 @@ describe('saved actions in Project settings', () => {
     expect(list).toHaveBeenCalledTimes(2);
   });
 
+  it('lists only trusted SSH hosts for a new step', async () => {
+    const untrusted = { ...staging, id: 'h2', name: 'web-old', trustedFingerprints: [] };
+    vi.spyOn(api, 'sshHosts').mockResolvedValue({ hosts: [staging, untrusted] });
+    vi.spyOn(api, 'savedActions').mockResolvedValue({ projectId: 'p1', actions: [] });
+    render(<SavedActionsSection projectId="p1" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Add action/ }));
+    const select = screen.getByLabelText('Step 1 runs on') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual([
+      'This project, on this machine',
+      'SSH: web-staging (staging)',
+    ]);
+  });
+
   it('edits and deletes an action', async () => {
     vi.spyOn(api, 'sshHosts').mockResolvedValue({ hosts: [staging] });
     vi.spyOn(api, 'savedActions').mockResolvedValue({ projectId: 'p1', actions: [deploy] });
