@@ -92,6 +92,8 @@ export function QuestionForm({
                       className="sr-only"
                       checked={on}
                       onChange={() => toggle(o.label)}
+                      // A checked radio fires no change event when clicked again; clear it here.
+                      onClick={q.multiSelect ? undefined : () => on && toggle(o.label)}
                     />
                     <span>
                       <span className="font-medium">{o.label}</span>

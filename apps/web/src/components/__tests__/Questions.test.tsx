@@ -303,6 +303,16 @@ describe('question card', () => {
     );
   });
 
+  it('clears a single-select answer when its radio is clicked again', () => {
+    render(<QuestionCard question={question()} onAnswer={vi.fn()} />);
+    const card = screen.getByRole('region', { name: 'Friday has a question' });
+    const redis = within(card).getByRole('radio', { name: /Redis/ }) as HTMLInputElement;
+    fireEvent.click(redis);
+    expect(redis.checked).toBe(true);
+    fireEvent.click(redis);
+    expect(redis.checked).toBe(false);
+  });
+
   it('shows a failed answer, and what was answered afterwards', async () => {
     const { rerender } = render(
       <QuestionCard
